@@ -1,4 +1,5 @@
 import pandas as pd
+from pathlib import Path
 import yaml
 
 def create_sp500_binary_matrix(
@@ -27,6 +28,7 @@ def create_sp500_binary_matrix(
         .rename(columns={"date": "Month_End", "tickers": "Ticker"})
     )
 
+    long_df["Ticker"] = long_df["Ticker"].str.replace(".", "_", regex=False) # in the Quandl dataset tickers have "_" not "."
     long_df = long_df[long_df["Ticker"] != ""].drop_duplicates()
     long_df["In_Index"] = 1
 
@@ -40,6 +42,50 @@ def create_sp500_binary_matrix(
     )
 
     return binary_matrix
+
+
+# This function was optimised by AI using caching and chunks
+def load_quandl_prices(
+    quandl_csv_path: str,
+    valid_tickers: list[str],
+    start_date: str = "1996-01-01",
+    end_date: str = "2018-03-31",
+    cache_path: str = "data/processed/sp500_adj_close.parquet",
+) -> pd.DataFrame:
+    
+    cache_file = Path(cache_path)
+    if cache_file.exists():
+        return pd.read_parquet(cache_file)
+
+    ticker_set = set(valid_tickers)
+    chunks = []
+    
+    for chunk in pd.read_csv(
+        quandl_csv_path,
+        usecols=["ticker", "date", "adj_close"],
+        chunksize=500_000,
+    ):
+        mask = (
+            chunk["ticker"].isin(ticker_set)
+            & (chunk["date"] >= start_date)
+            & (chunk["date"] <= end_date)
+        )
+        chunks.append(chunk.loc[mask])
+
+    filtered_df = pd.concat(chunks, ignore_index=True)
+    filtered_df["date"] = pd.to_datetime(filtered_df["date"])
+    filtered_df = filtered_df.drop_duplicates(subset=["date", "ticker"])
+
+    prices_df = (
+        filtered_df.pivot(index="date", columns="ticker", values="adj_close")
+        .sort_index()
+        .astype("float32")
+    )
+
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    prices_df.to_parquet(cache_file)
+
+    return prices_df
 
 if __name__ == "__main__":
     # import config variables
@@ -55,3 +101,9 @@ if __name__ == "__main__":
     )
 
     print(f"binary matrix succesfull generated: {binary_matrix.shape}")
+
+    prices_df = load_quandl_prices(
+        quandl_csv_path="data/WIKI_PRICES.csv",
+        valid_tickers=binary_matrix.columns.tolist(),
+    )
+    print(f"course matrix loaded: {prices_df.shape}")
