@@ -92,7 +92,7 @@ if __name__ == "__main__":
     with open("configs/config.yaml", "r", encoding="utf-8") as file:
         config = yaml.safe_load(file)
     
-    csv_file = "data/S&P_500_Historical-Components_27-11-2026.csv"
+    csv_file = "data/raw/S&P_500_Historical-Components_27-11-2026.csv"
 
     binary_matrix = create_sp500_binary_matrix(
         csv_path=csv_file,
@@ -103,7 +103,7 @@ if __name__ == "__main__":
     print(f"binary matrix succesfull generated: {binary_matrix.shape}")
 
     prices_df = load_quandl_prices(
-        quandl_csv_path="data/WIKI_PRICES.csv",
+        quandl_csv_path="data/raw/WIKI_PRICES.csv",
         valid_tickers=binary_matrix.columns.tolist(),
     )
     print(f"course matrix loaded: {prices_df.shape}")
