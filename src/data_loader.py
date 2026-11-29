@@ -2,6 +2,38 @@ import pandas as pd
 from pathlib import Path
 import yaml
 
+# this function generates a table with all ticker symbols and their first and last appearance in the QUANDL dataset
+def get_quandl_catalog(
+    quandl_csv_path: str,
+    cache_path: str = "data/processed/quandl_catalog.parquet",
+) -> pd.DataFrame:
+
+    cache_file = Path(cache_path)
+    if cache_file.exists():
+        return pd.read_parquet(cache_file)
+
+    stats = []
+    # in chunks generate a dataframe with tickers and first and last appearance in that chunk
+    for chunk in pd.read_csv(quandl_csv_path, usecols=["ticker", "date"], chunksize=1_000_000):
+        grouped = chunk.groupby("ticker")["date"].agg(["min", "max"])
+        stats.append(grouped)
+
+    # fuse all chunk database together
+    catalog = (
+        pd.concat(stats)
+        .groupby(level=0)
+        .agg(min_date=("min", "min"), max_date=("max", "max"))
+    )
+
+    # make appearance dates sortable for pandas
+    catalog["min_date"] = pd.to_datetime(catalog["min_date"])
+    catalog["max_date"] = pd.to_datetime(catalog["max_date"])
+
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    catalog.to_parquet(cache_file)
+    
+    return catalog
+
 def create_sp500_binary_matrix(
     csv_path: str,
     start_date: str = "1996-01-01",
